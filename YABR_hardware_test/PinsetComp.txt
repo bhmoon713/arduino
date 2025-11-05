@@ -1,0 +1,29 @@
+New Board
+
+SoftwareSerial Bluetooth(A8, 38); // Arduino(RX, TX) - HC-05 Bluetooth (TX, RX)
+// Define the stepper motors and the pins the will use
+AccelStepper LeftBackWheel(1, 42, 43);   // (Type:driver, STEP, DIR) - Stepper1
+AccelStepper LeftFrontWheel(1, 40, 41);  // Stepper2
+AccelStepper RightBackWheel(1, 44, 45);  // Stepper3
+AccelStepper RightFrontWheel(1, 46, 47); // Stepper4
+
+
+// Monitor the battery voltage
+int sensorValue = analogRead(A0);
+
+#define led 14
+
+
+YABR
+
+Right stepper motor: 5, 4 : STEP , DIR
+Left stepper motor: 3, 2 : STEP, DIR
+
+A0 voltage monitor
+A4 : MPU SDA
+A5 : MPU SCL
+
+ACC : STEP Mode POWER
+
+RX
+TX to BT 

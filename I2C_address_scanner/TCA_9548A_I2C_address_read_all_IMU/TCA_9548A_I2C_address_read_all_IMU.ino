@@ -1,0 +1,302 @@
+/*new clock cycle to 125Hz, works very well!! 10% acc contibution much faster. TCA 2D matrix 
+*/
+#include<Wire.h>
+#define TCAADDR 0x70
+
+const int MPU2=0x69,MPU1=0x68;
+int gyro_x[2], gyro_y[2], gyro_z[2];
+long acc_x[2], acc_y[2], acc_z[2], acc_total_vector[2];
+int temperature[2];
+long gyro_x_cal[2], gyro_y_cal[2], gyro_z_cal[2];
+long loop_timer;
+int lcd_loop_counter;
+float angle_pitch[2], angle_roll[2];
+int angle_pitch_buffer, angle_roll_buffer;
+boolean set_gyro_angles;
+float angle_roll_acc[2], angle_pitch_acc[2];
+float angle_pitch_acc_cal[2], angle_roll_acc_cal[2];
+float angle_pitch_output[2], angle_roll_output[2];
+  
+void GetMpuValue1(const int MPU);
+void setup_mpu_6050_registers(const int MPU);
+void GetMpuValue2(const int MPU);
+int addr0 = 0x68;
+int addr1 = 0x69;
+
+float contrib = 0.05 ; // acc contibution 
+int cal =4000 ; //number of data collection fo calibration
+
+#include "Wire.h"
+#include <basicMPU6050.h> 
+basicMPU6050<> imu;
+#define TCAADDR 0x70
+
+void tcaselect(uint8_t i) {
+  if (i > 7) return;
+ 
+  Wire.beginTransmission(TCAADDR);
+  Wire.write(1 << i);
+  Wire.endTransmission();  
+}
+
+
+// standard Arduino setup()
+void setup()
+{
+    while (!Serial);
+    delay(1000);
+
+    Wire.begin();
+   
+    Serial.begin(9600);
+    Serial.println("\nTCAScanner ready!");
+   
+    for (uint8_t t=0; t<8; t++) {
+      tcaselect(t);
+      setup_mpu_6050_registers(MPU1);     
+      setup_mpu_6050_registers(MPU2);
+      Serial.print("Calibrating gyro 0x68 at CH");                                    //Print text to screen
+  for (int cal_int = 0; cal_int < cal ; cal_int ++){                  //Run this code 2000 times
+    if(cal_int % 25 == 0)Serial.print(".");                           //Print a dot on the LCD every 125 readings
+    GetMpuValue1(MPU1);                                          //Read the raw acc and gyro data from the MPU-6050
+    gyro_x_cal[0] += gyro_x[0];                                              //Add the gyro x-axis offset to the gyro_x_cal variable
+    gyro_y_cal[0] += gyro_y[0];                                              //Add the gyro y-axis offset to the gyro_y_cal variable
+    gyro_z_cal[0] += gyro_z[0];                                              //Add the gyro z-axis offset to the gyro_z_cal variable
+    delay(3);                                                          //Delay 3us to simulate the 250Hz program loop
+   }
+
+    Serial.println(" ");
+    Serial.print("0x68:");
+    gyro_x_cal[0] /= cal;                                                //Divide the gyro_x_cal variable by 2000 to get the avarage offset
+    Serial.print(gyro_x_cal[0]);
+    Serial.print(" , ");
+    gyro_y_cal[0] /= cal;                                                //Divide the gyro_y_cal variable by 2000 to get the avarage offset
+    Serial.print(gyro_y_cal[0]);
+    Serial.print(" , ");
+    gyro_z_cal[0] /= cal;                                                //Divide the gyro_z_cal variable by 2000 to get the avarage offset
+    Serial.println(gyro_z_cal[0]);
+  loop_timer = micros();                                               //Reset the loop timer
+
+
+  Serial.print("Calibrating gyro 0x69 at CH");                                    //Print text to screen
+  for (int cal_int = 0; cal_int < 4000 ; cal_int ++){                  //Run this code 2000 times
+    if(cal_int % 25 == 0)Serial.print(".");                           //Print a dot on the LCD every 125 readings
+    GetMpuValue2(MPU2);                                          //Read the raw acc and gyro data from the MPU-6050
+    gyro_x_cal[1] += gyro_x[1];                                              //Add the gyro x-axis offset to the gyro_x_cal variable
+    gyro_y_cal[1] += gyro_y[1];                                              //Add the gyro y-axis offset to the gyro_y_cal variable
+    gyro_z_cal[1] += gyro_z[1];                                              //Add the gyro z-axis offset to the gyro_z_cal variable
+    delay(3);                                                          //Delay 3us to simulate the 250Hz program loop
+  }
+    Serial.println(" ");
+    Serial.print("0x69:");
+    gyro_x_cal[1] /= cal;                                                //Divide the gyro_x_cal variable by 2000 to get the avarage offset
+    Serial.print(gyro_x_cal[1]);
+    Serial.print(" , ");
+    gyro_y_cal[1] /= cal;                                                //Divide the gyro_y_cal variable by 2000 to get the avarage offset
+    Serial.print(gyro_y_cal[1]);
+    Serial.print(" , ");
+    gyro_z_cal[1] /= cal;                                                //Divide the gyro_z_cal variable by 2000 to get the avarage offset
+    Serial.println(gyro_z_cal[1]);
+  loop_timer = micros();                                               //Reset the loop timer
+      
+  }
+}
+
+void loop() {
+    for (uint8_t t=0; t<8; t++) {
+      tcaselect(t);          
+      //get values for first mpu having address of 0x68   
+      GetMpuValue1(MPU1);
+      gyro_x[0]=gyro_x[0]- gyro_x_cal[0];      
+      gyro_y[0]=gyro_y[0]- gyro_y_cal[0];
+      gyro_z[0]=gyro_z[0]- gyro_z_cal[0];
+
+      /*Serial.print("AcX0 = ");
+      Serial.print(acc_x[0]);
+      Serial.print(" , AcY0 = "); 
+      Serial.print(acc_y[0]);
+      Serial.print(" , AcZ0 = ");
+      Serial.print(acc_z[0]);  
+      
+      Serial.print("GyX0 = ");
+      Serial.print(gyro_x[0]); 
+      Serial.print(" , GyY0 = "); 
+      Serial.print(gyro_y[0]);
+      Serial.print(" , GyZ0 = ");
+      Serial.print(gyro_z[0]); 
+      */
+      //Gyro angle calculations
+      //0.0000611 = 1 / (250Hz / 65.5)
+      //0.0001221 = 1 / (125Hz/ 65.5)
+      //angle_pitch[0] += gyro_x[0] * 0.0000611;                                   //Calculate the traveled pitch angle and add this to the angle_pitch variable
+      //angle_roll[0] += gyro_y[0] * 0.0000611;                                    //Calculate the traveled roll angle and add this to the angle_roll variable
+
+      angle_pitch[0] += gyro_x[0] * 0.0001221;                                   //Calculate the traveled pitch angle and add this to the angle_pitch variable
+      angle_roll[0] += gyro_y[0] * 0.0001221;                                    //Calculate the traveled roll angle and add this to the angle_roll variable
+      
+      
+      //0.000001066 = 0.0000611 * (3.142(PI) / 180degr) The Arduino sin function is in radians
+      angle_pitch[0] += angle_roll[0] * sin(gyro_z[0] * 0.000001066);               //If the IMU has yawed transfer the roll angle to the pitch angel
+      angle_roll[0] -= angle_pitch[0] * sin(gyro_z[0] * 0.000001066);               //If the IMU has yawed transfer the pitch angle to the roll angel
+
+      //Accelerometer angle calculations
+      acc_total_vector[0] = sqrt((acc_x[0]*acc_x[0])+(acc_y[0]*acc_y[0])+(acc_z[0]*acc_z[0]));  //Calculate the total accelerometer vector
+      //57.296 = 1 / (3.142 / 180) The Arduino asin function is in radians
+      angle_pitch_acc[0] = asin((float)acc_y[0]/acc_total_vector[0])* 57.296;       //Calculate the pitch angle
+      angle_roll_acc[0] = asin((float)acc_x[0]/acc_total_vector[0])* -57.296;       //Calculate the roll angle
+
+      //Place the MPU-6050 spirit level and note the values in the following two lines for calibration
+      angle_pitch_acc[0] -= 0.0 ;                                              //angle_pitch_acc_cal[0] Accelerometer calibration value for pitch
+      angle_roll_acc[0] -= 0.0 ;                                               //angle_roll_acc_cal[0] Accelerometer calibration value for roll
+      
+      if(set_gyro_angles){                                                 //If the IMU is already started
+        angle_pitch[0] = angle_pitch[0]*(1-contrib) + angle_pitch_acc[0]*contrib;     //Correct the drift of the gyro pitch angle with the accelerometer pitch angle
+        angle_roll[0] = angle_roll[0]*(1-contrib) + angle_roll_acc[0]*contrib;        //Correct the drift of the gyro roll angle with the accelerometer roll angle
+      
+      }
+      else{                                                                //At first start
+        angle_pitch[0] = angle_pitch_acc[0];                                     //Set the gyro pitch angle equal to the accelerometer pitch angle 
+        angle_roll[0] = angle_roll_acc[0];                                       //Set the gyro roll angle equal to the accelerometer roll angle 
+        set_gyro_angles = true;                                            //Set the IMU started flag
+      }
+      
+      //To dampen the pitch and roll angles a complementary filter is used
+      angle_pitch_output[0] = angle_pitch_output[0] * 0.9 + angle_pitch[0] * 0.1;   //Take 90% of the output pitch value and add 10% of the raw pitch value
+      angle_roll_output[0] = angle_roll_output[0] * 0.9 + angle_roll[0] * 0.1;      //Take 90% of the output roll value and add 10% of the raw roll value
+      
+      //Serial.print("0x68 at CH ");
+      //Serial.print("Pitch:");
+      Serial.print(angle_pitch_output[0]);
+      Serial.print(",  ");    // prints a tab character 
+      //Serial.print("Roll:") ; 
+      Serial.print(angle_roll_output[0]);
+      Serial.print(" , ");    // prints a tab character //Write the roll and pitch values to the LCD display
+
+      
+      // ----------------------------------------------------for x069 ------------------------------------------------------
+          
+      //get values for second mpu having address of 0x69
+      GetMpuValue2(MPU2);
+      gyro_x[1]=gyro_x[1]- gyro_x_cal[1];
+      gyro_y[1]=gyro_y[1]- gyro_y_cal[1];
+      gyro_z[1]=gyro_z[1]- gyro_z_cal[1];
+      
+      /*Serial.print("  , AcX1 = ");
+      Serial.print(acc_x[1]);
+      Serial.print(" , AcY1 = "); 
+      Serial.print(acc_y[1]);
+      Serial.print(" , AcZ1 = ");
+      Serial.print(acc_z[1]);  
+      
+      Serial.print(" , GyX1 = ");
+      Serial.print(gyro_x[1]); 
+      Serial.print(" , GyY1 = "); 
+      Serial.print(gyro_y[1]);
+      Serial.print(" , GyZ1 = ");
+      Serial.println(gyro_z[1]);  
+      */
+      //Gyro angle calculations
+      //0.0001221 = 1 / (125Hz / 65.5(500dps) or 32.8(1000dps))
+      angle_pitch[1] += gyro_x[1] * 0.0001221;                                   //Calculate the traveled pitch angle and add this to the angle_pitch variable
+      angle_roll[1] += gyro_y[1] * 0.0001221;                                    //Calculate the traveled roll angle and add this to the angle_roll variable
+
+
+
+    
+      //0.000001066 = 0.0000611 * (3.142(PI) / 180degr) The Arduino sin function is in radians
+      angle_pitch[1] += angle_roll[1] * sin(gyro_z[1] * 0.000001066);               //If the IMU has yawed transfer the roll angle to the pitch angel
+      angle_roll[1] -= angle_pitch[1] * sin(gyro_z[1] * 0.000001066);               //If the IMU has yawed transfer the pitch angle to the roll angel
+
+      //Accelerometer angle calculations
+      acc_total_vector[1] = sqrt((acc_x[1]*acc_x[1])+(acc_y[1]*acc_y[1])+(acc_z[1]*acc_z[1]));  //Calculate the total accelerometer vector
+      //57.296 = 1 / (3.142 / 180) The Arduino asin function is in radians
+      angle_pitch_acc[1] = asin((float)acc_y[1]/acc_total_vector[1])* 57.296;       //Calculate the pitch angle
+      angle_roll_acc[1] = asin((float)acc_x[1]/acc_total_vector[1])* -57.296;       //Calculate the roll angle
+
+      //Place the MPU-6050 spirit level and note the values in the following two lines for calibration
+      angle_pitch_acc[1] -= 0.0;                                              //Accelerometer calibration value for pitch
+      angle_roll_acc[1] -= 0.0;                                               //Accelerometer calibration value for roll
+
+        if(set_gyro_angles){                                                 //If the IMU is already started
+        angle_pitch[1] = angle_pitch[1]*(1-contrib) + angle_pitch_acc[1]*contrib;     //Correct the drift of the gyro pitch angle with the accelerometer pitch angle
+        angle_roll[1] = angle_roll[1]*(1-contrib) + angle_roll_acc[1]*contrib;        //Correct the drift of the gyro roll angle with the accelerometer roll angle
+      }
+      else{                                                                //At first start
+        angle_pitch[1] = angle_pitch_acc[1];                                     //Set the gyro pitch angle equal to the accelerometer pitch angle 
+        angle_roll[1] = angle_roll_acc[1];                                       //Set the gyro roll angle equal to the accelerometer roll angle 
+        set_gyro_angles = true;                                            //Set the IMU started flag
+      }
+      
+      //To dampen the pitch and roll angles a complementary filter is used
+      angle_pitch_output[1] = angle_pitch_output[1] * 0.9 + angle_pitch[1] * 0.1;   //Take 90% of the output pitch value and add 10% of the raw pitch value
+      angle_roll_output[1] = angle_roll_output[1] * 0.9 + angle_roll[1] * 0.1;      //Take 90% of the output roll value and add 10% of the raw roll value
+      
+      //Serial.print("0x69 at CH ");
+      //Serial.print("Pitch:");
+      Serial.print(angle_pitch_output[1]);
+      Serial.print(",  ");    // prints a tab character 
+      //Serial.print("Roll:") ; 
+      Serial.println(angle_roll_output[1]);
+      // Serial.println(" , ");    // prints a tab character //Write the roll and pitch values to the LCD display
+  while(micros() - loop_timer < 8000);                                 //Wait until the loop_timer reaches 4000us (250Hz) before starting the next loop
+  loop_timer = micros();                                               //Reset the loop timer
+  }
+}
+ 
+//----------------------------------------------\user defined functions\-------------------------------------------------- 
+      
+ 
+ void GetMpuValue1(const int MPU){ 
+   
+      Wire.beginTransmission(MPU); 
+      Wire.write(0x3B); // starting with register 0x3B (ACCEL_XOUT_H) 
+      Wire.endTransmission(false);
+      Wire.requestFrom(MPU, 14, true); // request a total of 14 registers 
+      acc_x[0] = Wire.read()<<8|Wire.read();// 0x3B (ACCEL_XOUT_H) & 0x3C (ACCEL_XOUT_L)
+      acc_y[0] = Wire.read()<<8|Wire.read();//0x3D (ACCEL_YOUT_H) & 0x3E (ACCEL_YOUT_L)
+      acc_z[0] = Wire.read()<<8|Wire.read();// 0x3F (ACCEL_ZOUT_H) & 0x40 (ACCEL_ZOUT_L)
+      temperature[0] = Wire.read()<<8|Wire.read();// 0x41 (TEMP_OUT_H) & 0x42 (TEMP_OUT_L)
+      gyro_x[0] = Wire.read()<<8|Wire.read();// 0x43 (GYRO_XOUT_H) & 0x44 (GYRO_XOUT_L)
+      gyro_y[0] = Wire.read()<<8|Wire.read();// 0x45 (GYRO_YOUT_H) & 0x46 (GYRO_YOUT_L)
+      gyro_z[0] = Wire.read()<<8|Wire.read();// 0x47 (GYRO_ZOUT_H) & 0x48 (GYRO_ZOUT_L)
+      
+     }
+     
+     
+ void GetMpuValue2(const int MPU){ 
+   
+      Wire.beginTransmission(MPU); 
+      Wire.write(0x3B); // starting with register 0x3B (ACCEL_XOUT_H) 
+      Wire.endTransmission(false);
+      Wire.requestFrom(MPU, 14, true); // request a total of 14 registers 
+
+      acc_x[1] = Wire.read()<<8|Wire.read();// 0x3B (ACCEL_XOUT_H) & 0x3C (ACCEL_XOUT_L)
+      acc_y[1] = Wire.read()<<8|Wire.read();//0x3D (ACCEL_YOUT_H) & 0x3E (ACCEL_YOUT_L)
+      acc_z[1] = Wire.read()<<8|Wire.read();// 0x3F (ACCEL_ZOUT_H) & 0x40 (ACCEL_ZOUT_L)
+      temperature[1] = Wire.read()<<8|Wire.read();// 0x41 (TEMP_OUT_H) & 0x42 (TEMP_OUT_L)
+      gyro_x[1] = Wire.read()<<8|Wire.read();// 0x43 (GYRO_XOUT_H) & 0x44 (GYRO_XOUT_L)
+      gyro_y[1] = Wire.read()<<8|Wire.read();// 0x45 (GYRO_YOUT_H) & 0x46 (GYRO_YOUT_L)
+      gyro_z[1] = Wire.read()<<8|Wire.read();// 0x47 (GYRO_ZOUT_H) & 0x48 (GYRO_ZOUT_L)
+      
+     }
+
+void setup_mpu_6050_registers(const int MPU){
+      //Activate the MPU-6050
+      Wire.beginTransmission(MPU);                                        //Start communicating with the MPU-6050
+      Wire.write(0x6B);                                                    //Send the requested starting register
+      Wire.write(0x00);                                                    //Set the requested starting register
+      Wire.endTransmission();                                              //End the transmission
+      //Configure the accelerometer (+/-8g)
+      Wire.beginTransmission(MPU);                                        //Start communicating with the MPU-6050
+      Wire.write(0x1C);                                                    //Send the requested starting register
+      Wire.write(0x10);                                                    //Set the requested starting register
+      Wire.endTransmission();                                              //End the transmission
+      //Configure the gyro (500dps full scale)
+      Wire.beginTransmission(MPU);                                        //Start communicating with the MPU-6050
+      Wire.write(0x1B);                                                    //Send the requested starting register
+      Wire.write(0x08);                                                    //Set the requested starting register (500dps full scale) 00001000, (0x03)-00000011 
+      //Wire.write(0x02);                                                    //trying 1000dps
+      //Wire.write(0x10);                                                    //Set the register bits as 00000000 (250dps full scale)
+      //Wire.write(0x00);                                                    //Set the register bits as 00000000 (250dps full scale)
+      Wire.endTransmission();                                              //End the transmission
+  }

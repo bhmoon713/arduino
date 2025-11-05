@@ -1,0 +1,3 @@
+Balance value: 1851
+Balance value: 1817
+Balance value: 1850
